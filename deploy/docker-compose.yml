@@ -1,0 +1,32 @@
+services:
+  nova-sentinel:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    container_name: nova-sentinel
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8090:8090"
+    env_file:
+      - ../.env
+    environment:
+      - SENTINEL_DATA_DIR=/app/data
+      - SENTINEL_RECORDINGS_DIR=/app/recordings
+    volumes:
+      - ../data:/app/data
+      - ../recordings:/app/recordings
+      # Bind /dev/dri for Intel UHD 730 VAAPI hardware H.264 encode
+      - /dev/dri:/dev/dri
+      # Bind /dev dynamically so USB webcam hot-plug nodes (/dev/video*) appear live
+      - /dev:/dev
+    device_cgroup_rules:
+      - "c 81:* rmw"
+      - "c 226:* rmw"
+    group_add:
+      - video
+      - render
+    deploy:
+      resources:
+        limits:
+          memory: 1536M
+          cpus: "2.0"

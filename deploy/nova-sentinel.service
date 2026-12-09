@@ -1,0 +1,16 @@
+[Unit]
+Description=NOVA Sentinel Monochrome Tactical Webcam CCTV
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/nova-sentinel
+EnvironmentFile=/opt/nova-sentinel/.env
+ExecStart=/opt/nova-sentinel/.venv/bin/uvicorn backend.main:app --host 0.0.0.0 --port 8090
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
