@@ -18,6 +18,7 @@ export interface CameraStatus {
   actual_fps: number
   night_boost_mode: 'off' | 'on' | 'auto'
   night_boost_active: boolean
+  mirror: boolean
   devices: CameraDevice[]
 }
 

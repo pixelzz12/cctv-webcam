@@ -68,6 +68,7 @@ async def lifespan(app: FastAPI):
         resolution=str(saved.get("resolution", settings.DEFAULT_RESOLUTION)),
         fps=int(saved.get("fps", settings.DEFAULT_FPS)),
         night_boost=str(saved.get("night_boost", "auto")),
+        mirror=bool(saved.get("mirror", False)),
     )
     vision_pipeline.update_config(saved)
 

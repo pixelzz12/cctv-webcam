@@ -130,6 +130,7 @@ class CameraSupervisor:
         self.actual_fps: float = 0.0
         self.night_boost_mode: str = "auto"
         self.night_boost_active: bool = False
+        self.mirror: bool = False
 
         self.devices: list[CameraDevice] = []
         self._night_boost = NightBoostProcessor()
@@ -158,6 +159,7 @@ class CameraSupervisor:
         resolution: str | None = None,
         fps: int | None = None,
         night_boost: str | None = None,
+        mirror: bool | None = None,
     ) -> None:
         with self._lock:
             need_reopen = False
@@ -192,6 +194,8 @@ class CameraSupervisor:
                     need_reopen = True
             if night_boost is not None:
                 self.night_boost_mode = night_boost
+            if mirror is not None:
+                self.mirror = bool(mirror)
 
             if need_reopen and self.camera_enabled:
                 self._switch_requested = True
@@ -239,6 +243,7 @@ class CameraSupervisor:
                 "actual_fps": round(self.actual_fps, 1),
                 "night_boost_mode": self.night_boost_mode,
                 "night_boost_active": self.night_boost_active,
+                "mirror": self.mirror,
                 "devices": [d.to_dict() for d in self.devices],
             }
 
@@ -445,6 +450,7 @@ class CameraSupervisor:
                 cap_ref = self._cap
                 nb_mode = self.night_boost_mode
                 target_fps = self.target_fps
+                do_mirror = self.mirror
 
             if cap_ref is None:
                 continue
@@ -467,6 +473,9 @@ class CameraSupervisor:
                 continue
 
             consecutive_fails = 0
+
+            if do_mirror:
+                frame = cv2.flip(frame, 1)
 
             # Apply Night Boost if enabled/auto
             frame, nb_active = self._night_boost.process(frame, nb_mode)

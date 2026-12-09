@@ -2,6 +2,7 @@ import {
   Camera,
   Circle,
   Eye,
+  FlipHorizontal2,
   Moon,
   Power,
   RefreshCw,
@@ -41,6 +42,7 @@ export function ControlDeck({
   const mode = vis?.mode ?? 'ARMED'
   const isRec = rec?.recording ?? false
   const nbMode = cam?.night_boost_mode ?? 'auto'
+  const mirrored = cam?.mirror ?? false
   const autoConnect = cam?.auto_connect ?? true
   const devices = cam?.devices ?? []
 
@@ -177,6 +179,24 @@ export function ControlDeck({
         >
           <Moon className="h-3.5 w-3.5" />
           NIGHT: {nbMode.toUpperCase()}
+        </button>
+
+        <button
+          disabled={busy === 'mirror'}
+          onClick={() =>
+            runAction('mirror', async () => {
+              await api.post('/api/cameras/mirror', { enabled: !mirrored })
+              onToast(`Camera Mirror: ${!mirrored ? 'ON' : 'OFF'}`)
+            })
+          }
+          className={`flex items-center gap-1.5 border px-2.5 py-2 font-mono text-[11px] transition ${
+            mirrored
+              ? 'border-activeborder bg-elevated text-txtprimary'
+              : 'border-hairline text-txtsecondary hover:text-txtprimary'
+          }`}
+        >
+          <FlipHorizontal2 className="h-3.5 w-3.5" />
+          MIRROR
         </button>
 
         <button

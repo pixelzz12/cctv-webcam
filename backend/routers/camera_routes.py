@@ -35,6 +35,10 @@ class NightBoostRequest(BaseModel):
     mode: str  # off | on | auto
 
 
+class MirrorRequest(BaseModel):
+    enabled: bool
+
+
 @router.get("/api/cameras")
 async def list_cameras(refresh: bool = False, user=Depends(require_auth)) -> dict[str, Any]:
     if refresh:
@@ -99,6 +103,13 @@ async def set_night_boost(body: NightBoostRequest, user=Depends(require_auth)):
     await db.set_setting("night_boost", nb)
     camera_supervisor.configure(night_boost=nb)
     return {"night_boost": nb}
+
+
+@router.post("/api/cameras/mirror")
+async def set_mirror(body: MirrorRequest, user=Depends(require_auth)):
+    await db.set_setting("mirror", body.enabled)
+    camera_supervisor.configure(mirror=body.enabled)
+    return {"mirror": body.enabled}
 
 
 @router.post("/api/cameras/record/start")

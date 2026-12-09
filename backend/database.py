@@ -28,6 +28,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "resolution": settings.DEFAULT_RESOLUTION,
     "fps": settings.DEFAULT_FPS,
     "night_boost": "auto",  # off | on | auto
+    "mirror": False,
     "roi_box": {"x": 0.18, "y": 0.12, "w": 0.64, "h": 0.78},
     "door_box": {"x": 0.25, "y": 0.15, "w": 0.14, "h": 0.70},
     "tripwire": {"x1": 0.22, "y1": 0.55, "x2": 0.78, "y2": 0.55, "direction": "OUTSIDE_TO_INSIDE"},
