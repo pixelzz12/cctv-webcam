@@ -25,7 +25,7 @@ export function EventFeed({ events }: EventFeedProps) {
         <span className="font-mono text-xs font-semibold tracking-[0.12em] text-txtprimary">
           LIVE EVENT FEED
         </span>
-        <span className="font-mono text-[10px] text-txtmuted">
+        <span className="font-mono text-[10px] text-txtsecondary">
           LAST {Math.min(events.length, 15)} EVENTS
         </span>
       </div>
@@ -46,7 +46,7 @@ export function EventFeed({ events }: EventFeedProps) {
                 >
                   {ev.type}
                 </span>
-                <span className="font-mono text-[10px] text-txtmuted">
+                <span className="font-mono text-[11px] font-medium text-[#B8B8B8]">
                   {formatTime(ev.created_at)} WIB
                 </span>
               </div>

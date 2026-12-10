@@ -509,7 +509,7 @@ export function SystemPage({ onToast }: SystemPageProps) {
                   <span className="text-[10px] text-txtsecondary">{l.ip_address}</span>
                 </div>
                 <div className="text-[11px] text-txtprimary break-words">{l.detail}</div>
-                <div className="text-[10px] text-txtmuted">
+                <div className="text-[10px] text-[#B8B8B8]">
                   {l.created_at.replace('T', ' ').slice(0, 19)} WIB
                 </div>
               </div>
