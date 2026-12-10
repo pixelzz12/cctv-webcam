@@ -40,6 +40,13 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "max_storage_gb": settings.MAX_STORAGE_GB,
     "retention_days": settings.RETENTION_DAYS,
     "notify_on_login": False,
+    "light_tracking_enabled": True,
+    "presence_enabled": False,
+    "presence_ip": "",
+    "presence_away_min": 5,
+    "timelapse_enabled": True,
+    "timelapse_interval_sec": 120,
+    "rtsp_cameras": [],
 }
 
 

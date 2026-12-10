@@ -28,6 +28,12 @@ class ZoneConfigRequest(BaseModel):
     max_storage_gb: float | None = None
     retention_days: int | None = None
     notify_on_login: bool | None = None
+    light_tracking_enabled: bool | None = None
+    presence_enabled: bool | None = None
+    presence_ip: str | None = None
+    presence_away_min: int | None = None
+    timelapse_enabled: bool | None = None
+    timelapse_interval_sec: int | None = None
 
 
 @router.get("/config")

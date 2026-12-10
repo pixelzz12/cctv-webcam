@@ -16,8 +16,10 @@ from backend.camera.supervisor import camera_supervisor
 from backend.config import settings
 from backend.database import db, now_display
 from backend.integrations.n8n_notifier import n8n_notifier
+from backend.integrations.presence import presence_armer
 from backend.recording.recorder import recorder
 from backend.recording.retention import retention_worker_loop
+from backend.recording.timelapse import timelapse_manager
 from backend.routers import (
     auth_routes,
     camera_routes,
@@ -69,6 +71,7 @@ async def lifespan(app: FastAPI):
         fps=int(saved.get("fps", settings.DEFAULT_FPS)),
         night_boost=str(saved.get("night_boost", "auto")),
         mirror=bool(saved.get("mirror", False)),
+        rtsp_cameras=saved.get("rtsp_cameras", []) if isinstance(saved.get("rtsp_cameras"), list) else [],
     )
     vision_pipeline.update_config(saved)
 
@@ -126,6 +129,8 @@ async def lifespan(app: FastAPI):
                 "PERSON_ENTERED",
                 "PERSON_EXITED",
                 "DOOR_OPENED",
+                "FLASHLIGHT_ALERT",
+                "LIGHT_ON",
             ):
                 await n8n_notifier.send_alert(
                     event_type,
@@ -159,15 +164,42 @@ async def lifespan(app: FastAPI):
     vision_pipeline.on_frame_for_recorder = lambda f, m: recorder.push_frame(f, m, camera_supervisor.target_fps)
     recorder.on_clip_saved = _on_clip_saved
 
+    async def _on_presence_mode(new_mode: str, label: str) -> None:
+        await db.set_setting("mode", new_mode)
+        vision_pipeline.update_config({"mode": new_mode})
+        evt = await db.add_event("PRESENCE_AUTO_MODE", label)
+        await ws_hub.broadcast({"type": "event", "event": evt})
+
+    async def _on_timelapse_saved(meta: dict[str, Any]) -> None:
+        clip = await db.add_clip(
+            filename=meta["filename"],
+            thumb_path=meta["thumb_path"],
+            media_type="video",
+            trigger_type="TIMELAPSE",
+            duration_sec=meta["duration_sec"],
+            size_bytes=meta["size_bytes"],
+        )
+        evt = await db.add_event("TIMELAPSE_BUILT", f"Daily timelapse ready ({meta['frames']} frames)", clip_id=clip["id"])
+        await ws_hub.broadcast({"type": "event", "event": evt})
+
     camera_supervisor.start()
     telemetry_task = asyncio.create_task(_telemetry_broadcast_loop())
     retention_task = asyncio.create_task(retention_worker_loop())
+    presence_task = asyncio.create_task(presence_armer.loop(_on_presence_mode))
+    timelapse_task = asyncio.create_task(
+        timelapse_manager.worker_loop(
+            lambda: camera_supervisor.get_latest_frame() if camera_supervisor.state == "LIVE" else None,
+            _on_timelapse_saved,
+        )
+    )
 
     logger.info("NOVA Sentinel v%s started on port %d", settings.APP_VERSION, settings.PORT)
     yield
 
     telemetry_task.cancel()
     retention_task.cancel()
+    presence_task.cancel()
+    timelapse_task.cancel()
     recorder.stop_recording()
     camera_supervisor.stop()
     await db.close()

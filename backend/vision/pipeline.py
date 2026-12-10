@@ -8,6 +8,7 @@ from typing import Any, Callable
 import numpy as np
 
 from backend.vision.door_detector import DoorStateDetector
+from backend.vision.light_detector import LightSourceTracker
 from backend.vision.motion import ROIMotionGate
 from backend.vision.person_detector import PersonDetection, PersonDetector
 
@@ -27,9 +28,11 @@ class VisionPipeline:
         self.motion_gate = ROIMotionGate()
         self.person_detector = PersonDetector()
         self.door_detector = DoorStateDetector()
+        self.light_tracker = LightSourceTracker()
 
         # Runtime settings cache (synced from SQLite)
         self.mode: str = "ARMED"
+        self.light_tracking_enabled: bool = True
         self.roi_box: dict[str, Any] = {"x": 0.18, "y": 0.12, "w": 0.64, "h": 0.78}
         self.door_box: dict[str, Any] = {"x": 0.25, "y": 0.15, "w": 0.14, "h": 0.70}
         self.tripwire: dict[str, Any] = {"x1": 0.22, "y1": 0.55, "x2": 0.78, "y2": 0.55, "direction": "OUTSIDE_TO_INSIDE"}
@@ -48,6 +51,8 @@ class VisionPipeline:
         self._last_motion_ts: float = 0.0
         self._last_ai_ts: float = 0.0
         self._last_door_ts: float = 0.0
+        self._last_light_ts: float = 0.0
+        self._glare_suppressed: bool = False
         self._motion_hold_until: float = 0.0
         self._last_person_event_ts: float = 0.0
 
@@ -71,6 +76,8 @@ class VisionPipeline:
                 self.ai_confidence = float(cfg["ai_confidence"])
             if "door_threshold" in cfg:
                 self.door_threshold = float(cfg["door_threshold"])
+            if "light_tracking_enabled" in cfg:
+                self.light_tracking_enabled = bool(cfg["light_tracking_enabled"])
 
     def calibrate_door(self, frame: np.ndarray) -> bool:
         with self._lock:
@@ -87,6 +94,7 @@ class VisionPipeline:
 
     def get_telemetry(self) -> dict[str, Any]:
         with self._lock:
+            light_t = self.light_tracker.get_telemetry()
             return {
                 "mode": self.mode,
                 "motion_active": self.motion_active,
@@ -96,6 +104,9 @@ class VisionPipeline:
                 "door_score": self.door_score,
                 "ai_backend": self.person_detector.backend_name,
                 "detections": [d.to_dict() for d in self.detections],
+                "light_state": light_t["light_state"],
+                "mean_luma": light_t["mean_luma"],
+                "light_hotspots": light_t["hotspots"],
             }
 
     def process_frame(self, frame: np.ndarray, now: float) -> np.ndarray:
@@ -107,11 +118,23 @@ class VisionPipeline:
             ai_conf = self.ai_confidence
             door_thresh = self.door_threshold
             mode = self.mode
+            light_enabled = self.light_tracking_enabled
 
-        # Stage 1: Motion Gate (~5 FPS)
+        # Stage 0: Light & Illumination Source Tracker (~2 FPS, <0.2% CPU)
+        if (now - self._last_light_ts) >= 0.5:
+            self._last_light_ts = now
+            l_evt, l_label, glare_supp = self.light_tracker.evaluate(frame, now, enabled=light_enabled)
+            self._glare_suppressed = glare_supp
+            if l_evt and self.on_event:
+                attach_frame = frame.copy() if (l_evt == "FLASHLIGHT_ALERT" or mode == "ARMED") else None
+                self.on_event(l_evt, l_label, None, None, attach_frame)
+
+        # Stage 1: Motion Gate (~5 FPS, suppressed during sudden global light switches)
         if (now - self._last_motion_ts) >= 0.2:
             self._last_motion_ts = now
             moved, mscore = self.motion_gate.detect(frame, roi_box, motion_sens)
+            if self._glare_suppressed:
+                moved = False
             with self._lock:
                 self.motion_score = mscore
                 if moved:

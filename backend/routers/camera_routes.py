@@ -39,6 +39,15 @@ class MirrorRequest(BaseModel):
     enabled: bool
 
 
+class RtspCameraRequest(BaseModel):
+    name: str
+    url: str
+
+
+class RtspDeleteRequest(BaseModel):
+    url: str
+
+
 @router.get("/api/cameras")
 async def list_cameras(refresh: bool = False, user=Depends(require_auth)) -> dict[str, Any]:
     if refresh:
@@ -110,6 +119,41 @@ async def set_mirror(body: MirrorRequest, user=Depends(require_auth)):
     await db.set_setting("mirror", body.enabled)
     camera_supervisor.configure(mirror=body.enabled)
     return {"mirror": body.enabled}
+
+
+@router.get("/api/cameras/rtsp")
+async def list_rtsp_cameras(user=Depends(require_auth)):
+    cams = await db.get_setting("rtsp_cameras", [])
+    return {"rtsp_cameras": cams if isinstance(cams, list) else []}
+
+
+@router.post("/api/cameras/rtsp")
+async def add_rtsp_camera(body: RtspCameraRequest, user=Depends(require_auth)):
+    url = body.url.strip()
+    name = body.name.strip() or "IP Camera"
+    if not url.lower().startswith(("rtsp://", "http://", "https://")):
+        raise HTTPException(status_code=400, detail="URL must start with rtsp://, http://, or https://")
+    cams = await db.get_setting("rtsp_cameras", [])
+    if not isinstance(cams, list):
+        cams = []
+    cams = [c for c in cams if c.get("url") != url]
+    cams.append({"name": name, "url": url})
+    await db.set_setting("rtsp_cameras", cams)
+    camera_supervisor.configure(rtsp_cameras=cams)
+    await asyncio.to_thread(camera_supervisor.refresh_devices_now)
+    return {"rtsp_cameras": cams, "status": camera_supervisor.get_status()}
+
+
+@router.delete("/api/cameras/rtsp")
+async def remove_rtsp_camera(body: RtspDeleteRequest, user=Depends(require_auth)):
+    cams = await db.get_setting("rtsp_cameras", [])
+    if not isinstance(cams, list):
+        cams = []
+    cams = [c for c in cams if c.get("url") != body.url.strip()]
+    await db.set_setting("rtsp_cameras", cams)
+    camera_supervisor.configure(rtsp_cameras=cams)
+    await asyncio.to_thread(camera_supervisor.refresh_devices_now)
+    return {"rtsp_cameras": cams, "status": camera_supervisor.get_status()}
 
 
 @router.post("/api/cameras/record/start")

@@ -34,7 +34,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-void pb-20 md:pb-8">
+    <div className="min-h-screen overflow-x-hidden bg-void pb-20 md:pb-8">
       <Sidebar
         active={tab}
         onChange={setTab}

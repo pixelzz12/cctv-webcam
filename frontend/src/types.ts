@@ -32,6 +32,14 @@ export interface PersonDetection {
   confidence: number
 }
 
+export interface LightHotspot {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+  intensity: number
+}
+
 export interface VisionTelemetry {
   mode: 'ARMED' | 'DISARMED'
   motion_active: boolean
@@ -41,6 +49,9 @@ export interface VisionTelemetry {
   door_score: number
   ai_backend: string
   detections: PersonDetection[]
+  light_state?: 'BRIGHT' | 'DIM' | 'DARK' | 'UNKNOWN'
+  mean_luma?: number
+  light_hotspots?: LightHotspot[]
 }
 
 export interface RecorderStatus {
@@ -129,6 +140,13 @@ export interface ZoneConfig {
   retention_days: number
   notify_on_login: boolean
   door_calibrated: boolean
+  light_tracking_enabled?: boolean
+  presence_enabled?: boolean
+  presence_ip?: string
+  presence_away_min?: number
+  timelapse_enabled?: boolean
+  timelapse_interval_sec?: number
+  rtsp_cameras?: { name: string; url: string }[]
 }
 
 export interface SystemStatus {
@@ -144,7 +162,10 @@ export interface SystemStatus {
   camera_name: string
   door_state: string
   door_calibrated: boolean
+  light_state?: string
+  mean_luma?: number
   ai_backend: string
+  yolo_ready?: boolean
   recording: boolean
   vaapi: boolean
   ffmpeg: boolean
@@ -153,6 +174,8 @@ export interface SystemStatus {
   storage: StorageStats
   storage_used_gb: number
   events_today: number
+  presence?: { status: string; target_ip: string; last_seen_ago_sec: number | null }
+  timelapse_frames?: number
   n8n_status: string
   n8n_error: string
 }

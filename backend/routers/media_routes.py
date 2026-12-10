@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import os
 from pathlib import Path
 
@@ -10,6 +11,8 @@ from backend.auth import require_auth
 from backend.config import settings
 from backend.database import db
 from backend.recording.retention import delete_clip_files, get_storage_stats
+from backend.recording.timelapse import timelapse_manager
+from backend.ws_hub import ws_hub
 
 router = APIRouter(prefix="/api/media", tags=["media"])
 
@@ -128,3 +131,24 @@ async def delete_clip(clip_id: int, user=Depends(require_auth)):
         raise HTTPException(status_code=404, detail="Clip not found")
     delete_clip_files(clip)
     return {"deleted": clip_id, "storage": await get_storage_stats()}
+
+
+@router.post("/timelapse/build")
+async def build_timelapse_now(user=Depends(require_auth)):
+    meta = await asyncio.to_thread(timelapse_manager.build_timelapse_sync)
+    if not meta:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Need at least 2 captured timelapse frames (currently {timelapse_manager.frame_count()})",
+        )
+    clip = await db.add_clip(
+        filename=meta["filename"],
+        thumb_path=meta["thumb_path"],
+        media_type=meta["media_type"],
+        trigger_type="TIMELAPSE",
+        duration_sec=meta["duration_sec"],
+        size_bytes=meta["size_bytes"],
+    )
+    evt = await db.add_event("TIMELAPSE_BUILT", f"Daily timelapse generated ({meta['frames']} frames)", clip_id=clip["id"])
+    await ws_hub.broadcast({"type": "event", "event": evt})
+    return {"clip": clip, "frames": meta["frames"]}

@@ -169,7 +169,48 @@ class PersonDetector:
             except Exception as exc:
                 logger.warning("Failed to load ONNX model (%s), using HOG fallback.", exc)
                 self._session = None
-                self.backend_name = "HOG_FALLBACK"
+                self.backend_name = "HOG_FALLBACK" if self._hog is not None else "CONTOUR_FALLBACK"
+
+    def reload_model(self) -> str:
+        self._try_load_onnx()
+        return self.backend_name
+
+    def download_yolov8n_sync(self) -> tuple[bool, str]:
+        """Download lightweight YOLOv8n ONNX (~12 MB) and hot-load into ONNX Runtime."""
+        import httpx
+
+        urls = [
+            "https://huggingface.co/SpotLab/YOLOv8Detection/resolve/main/yolov8n.onnx",
+            "https://huggingface.co/Kalray/yolov8/resolve/main/yolov8n.onnx",
+        ]
+        settings.ensure_dirs()
+        tmp_path = self.model_path.with_suffix(".onnx.tmp")
+        last_err = ""
+        for url in urls:
+            try:
+                with httpx.Client(follow_redirects=True, timeout=60.0) as client:
+                    with client.stream("GET", url) as resp:
+                        if resp.status_code != 200:
+                            last_err = f"HTTP {resp.status_code} from {url}"
+                            continue
+                        with open(tmp_path, "wb") as f:
+                            for chunk in resp.iter_bytes(chunk_size=65536):
+                                f.write(chunk)
+                if tmp_path.exists() and tmp_path.stat().st_size > 4_000_000:
+                    tmp_path.replace(self.model_path)
+                    backend = self.reload_model()
+                    if backend == "YOLOv8n_ONNX_CPU":
+                        return True, f"Loaded {backend} ({round(self.model_path.stat().st_size / (1024 * 1024), 1)} MB)"
+                    last_err = "Downloaded file failed ONNX validation"
+            except Exception as exc:
+                last_err = str(exc)
+            finally:
+                if tmp_path.exists():
+                    try:
+                        tmp_path.unlink()
+                    except OSError:
+                        pass
+        return False, last_err or "All download mirrors failed"
 
     def _detect_onnx(
         self, frame: np.ndarray, conf_thresh: float

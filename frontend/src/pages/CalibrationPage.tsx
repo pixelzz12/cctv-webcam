@@ -43,6 +43,7 @@ export function CalibrationPage({ telemetry, onToast }: CalibrationPageProps) {
         alert_cooldown_sec: cfg.alert_cooldown_sec,
         resolution: cfg.resolution,
         fps: cfg.fps,
+        light_tracking_enabled: cfg.light_tracking_enabled ?? true,
       })
       onToast('Calibration zones & detection settings saved')
     } catch (e: unknown) {
@@ -257,6 +258,16 @@ export function CalibrationPage({ telemetry, onToast }: CalibrationPageProps) {
               </select>
             </div>
           </div>
+
+          <label className="flex cursor-pointer items-center justify-between border border-hairline bg-void px-3 py-2.5 text-txtprimary">
+            <span>LIGHT & FLASHLIGHT TRACKING</span>
+            <input
+              type="checkbox"
+              checked={cfg.light_tracking_enabled ?? true}
+              onChange={(e) => setCfg({ ...cfg, light_tracking_enabled: e.target.checked })}
+              className="h-4 w-4 accent-white"
+            />
+          </label>
 
           <button
             disabled={saving}

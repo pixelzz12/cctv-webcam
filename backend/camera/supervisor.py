@@ -133,6 +133,7 @@ class CameraSupervisor:
         self.mirror: bool = False
 
         self.devices: list[CameraDevice] = []
+        self.rtsp_cameras: list[dict[str, str]] = []
         self._night_boost = NightBoostProcessor()
 
         # Latest raw and JPEG-encoded frames
@@ -160,6 +161,7 @@ class CameraSupervisor:
         fps: int | None = None,
         night_boost: str | None = None,
         mirror: bool | None = None,
+        rtsp_cameras: list[dict[str, str]] | None = None,
     ) -> None:
         with self._lock:
             need_reopen = False
@@ -196,6 +198,12 @@ class CameraSupervisor:
                 self.night_boost_mode = night_boost
             if mirror is not None:
                 self.mirror = bool(mirror)
+            if rtsp_cameras is not None:
+                self.rtsp_cameras = [
+                    {"name": str(c.get("name", "IP Camera")).strip(), "url": str(c.get("url", "")).strip()}
+                    for c in rtsp_cameras
+                    if str(c.get("url", "")).strip()
+                ]
 
             if need_reopen and self.camera_enabled:
                 self._switch_requested = True
@@ -225,7 +233,17 @@ class CameraSupervisor:
                 act_name = self.active_name if self.state in ("LIVE", "CONNECTING") else None
             found = discover_cameras(active_device=act_dev, active_name=act_name)
             with self._lock:
-                self.devices = found
+                combined = list(found)
+                for idx, rc in enumerate(self.rtsp_cameras, start=100):
+                    combined.append(
+                        CameraDevice(
+                            device=rc["url"],
+                            name=f"[RTSP] {rc['name']}",
+                            index=idx,
+                            available=True,
+                        )
+                    )
+                self.devices = combined
                 return [d.to_dict() for d in self.devices]
 
     def get_status(self) -> dict[str, Any]:
@@ -309,7 +327,10 @@ class CameraSupervisor:
         is_linux = platform.system().lower() == "linux"
         with self._io_lock:
             try:
-                if is_linux:
+                is_rtsp = dev.device.lower().startswith(("rtsp://", "http://", "https://"))
+                if is_rtsp:
+                    cap = cv2.VideoCapture(dev.device, cv2.CAP_FFMPEG)
+                elif is_linux:
                     cap = cv2.VideoCapture(dev.device, cv2.CAP_V4L2)
                 elif is_win:
                     cap = cv2.VideoCapture(dev.index, cv2.CAP_DSHOW)
@@ -321,12 +342,12 @@ class CameraSupervisor:
                         cap.release()
                     return None
 
-                # Use MJPG on Linux V4L2 USB webcams for lower USB bandwidth and higher FPS
-                if is_linux:
-                    cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
-                cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.resolution[0])
-                cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.resolution[1])
-                cap.set(cv2.CAP_PROP_FPS, self.target_fps)
+                if not is_rtsp:
+                    if is_linux:
+                        cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+                    cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.resolution[0])
+                    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.resolution[1])
+                    cap.set(cv2.CAP_PROP_FPS, self.target_fps)
                 cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
 
                 # Warmup read

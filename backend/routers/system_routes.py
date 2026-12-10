@@ -1,19 +1,22 @@
 from __future__ import annotations
 
+import asyncio
 import os
 import platform
 import time
 
 import psutil
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 
 from backend.auth import require_auth
 from backend.camera.supervisor import camera_supervisor
 from backend.config import settings
 from backend.database import db, now_display
 from backend.integrations.n8n_notifier import n8n_notifier
+from backend.integrations.presence import presence_armer
 from backend.recording.recorder import recorder
 from backend.recording.retention import get_storage_stats, run_retention_cleanup
+from backend.recording.timelapse import timelapse_manager
 from backend.vision.pipeline import vision_pipeline
 
 router = APIRouter(prefix="/api/system", tags=["system"])
@@ -45,7 +48,10 @@ async def system_status(user=Depends(require_auth)):
         "camera_name": cam["active_name"],
         "door_state": vis["door_state"],
         "door_calibrated": vis["door_calibrated"],
+        "light_state": vis["light_state"],
+        "mean_luma": vis["mean_luma"],
         "ai_backend": vis["ai_backend"],
+        "yolo_ready": vis["ai_backend"] == "YOLOv8n_ONNX_CPU",
         "recording": rec["recording"],
         "vaapi": rec["vaapi"],
         "ffmpeg": rec["ffmpeg"],
@@ -54,6 +60,8 @@ async def system_status(user=Depends(require_auth)):
         "storage": storage,
         "storage_used_gb": storage["used_gb"],
         "events_today": events_today,
+        "presence": presence_armer.get_status(),
+        "timelapse_frames": timelapse_manager.frame_count(),
         "n8n_status": n8n_notifier.last_status,
         "n8n_error": n8n_notifier.last_error,
     }
@@ -88,3 +96,11 @@ async def flush_old_clips(days: int | None = None, user=Depends(require_auth)):
     result = await run_retention_cleanup(force_older_than_days=days)
     result["storage"] = await get_storage_stats()
     return result
+
+
+@router.post("/download-yolo")
+async def download_yolo_model(user=Depends(require_auth)):
+    ok, msg = await asyncio.to_thread(vision_pipeline.person_detector.download_yolov8n_sync)
+    if not ok:
+        raise HTTPException(status_code=502, detail=f"Failed to download YOLOv8n ONNX: {msg}")
+    return {"status": "ok", "message": msg, "ai_backend": vision_pipeline.person_detector.backend_name}
