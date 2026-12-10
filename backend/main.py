@@ -131,6 +131,7 @@ async def lifespan(app: FastAPI):
                 "DOOR_OPENED",
                 "FLASHLIGHT_ALERT",
                 "LIGHT_ON",
+                "LIGHT_OFF",
             ):
                 await n8n_notifier.send_alert(
                     event_type,
